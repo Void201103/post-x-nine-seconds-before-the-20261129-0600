@@ -12,7 +12,7 @@
 // in for /bot and /output:
 //   mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Resolve the bot and output directories: the grader mounts them at /bot and
@@ -38,8 +38,26 @@ function copyPostJson(botDir: string, outputDir: string): boolean {
   }
 }
 
+// Read POST.json and return the post address it names. The gate reads the
+// post from X, so a missing or malformed address must fail loudly here
+// instead of shipping a copy the gate cannot use.
+function readPostUrl(botDir: string): string {
+  const raw = readFileSync(join(botDir, 'POST.json'), 'utf8');
+  const parsed: unknown = JSON.parse(raw);
+  if (typeof parsed !== 'object' || parsed === null || !('url' in parsed)) {
+    throw new Error('POST.json has no url field');
+  }
+  const url = (parsed as { url: unknown }).url;
+  if (typeof url !== 'string' || url.length === 0) {
+    throw new Error('POST.json url must be a non-empty string');
+  }
+  return url;
+}
+
 function main(): void {
   const { botDir, outputDir } = resolveDirs();
+  const url = readPostUrl(botDir);
+  console.log(`Posting ${url}`);
   if (!copyPostJson(botDir, outputDir)) {
     process.exit(1);
   }
